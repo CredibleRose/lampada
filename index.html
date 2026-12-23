@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Лампада — парусная одиссея</title>
+<meta name="claude:search" content="Браузерная 3D-игра-песочница на three.js: парусный космос с деревянным галеоном «Мотылёк», восемь планет-миров с городами в стиле стимпанк, киберпанк, соларпанк, дизельпанк, постапокалипсис, живые и заброшенные станции, оружие, квесты. Вид от третьего лица, бесшовная посадка.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oranienbaum&family=PT+Sans:wght@400;700&family=Poiret+One&family=Russo+One&family=Yeseva+One&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud" hidden>
+  <div id="loc"><b id="place"></b><span id="zone"></span></div>
+  <div id="quest"></div>
+  <div id="marks"></div>
+  <div id="cross"><i></i><i></i><i></i><i></i><u></u></div>
+  <div id="prompt" hidden></div>
+  <div id="toasts"></div>
+  <div id="vit"><div class="bar hp"><i id="hp"></i></div><div id="gun"><b id="ammo"></b><span id="gname"></span></div><div id="purse"></div></div>
+  <div id="ship"><div class="dial"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50" class="tr"/><circle cx="60" cy="60" r="50" class="en" id="en"/><circle cx="60" cy="60" r="41" class="tr2"/><circle cx="60" cy="60" r="41" class="th" id="th"/></svg><div><b id="spd"></b><span>м/с</span></div></div><div class="col"><span id="alt"></span><span id="eng"></span><span id="auto"></span></div></div>
+  <div id="keys"></div>
+  <div id="fps"></div>
+  <div id="bosswrap" hidden><span id="bossn"></span><div class="bar"><i id="bossb"></i></div></div>
+</div>
+<div id="touch" hidden><div id="stick"><i></i></div><div id="tbtn"></div></div>
+<div id="panel" hidden></div>
+<div id="fade"></div>
+<div id="start">
+  <div class="hero"><h1>Лампада</h1><p>Последняя звезда заперта в разбитом фонаре и гаснет. У тебя есть деревянный галеон, скверный револьвер и восемь миров, где спрятаны искры.</p>
+  <div id="load"><div class="bar"><i id="lb"></i></div><span id="lt">Раздуваю горн…</span></div>
+  <button id="go" hidden>Начать</button><button id="try" class="ghost" hidden>Сразу на луг у озера</button><button id="new" class="ghost" hidden>Новая игра</button>
+  <div id="qsel"></div></div>
+  <div id="help"></div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
