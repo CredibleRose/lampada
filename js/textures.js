@@ -1,5 +1,5 @@
 // textures.js — библиотека PBR-материалов: 32 слоя запекаются шейдерами на GPU один раз при старте
-import { THREE, Q, U, fsMat, fsPass, mix } from './core.js';
+import { THREE, Q, U, fsMat, fsPass, warm, mix } from './core.js';
 
 const COMMON = /* glsl */`
 uniform float uPass, uRes, uStr;
@@ -18,7 +18,7 @@ float ln(float x,float w){ x=abs(fract(x)-.5); return smoothstep(.5-w,.5,x); }
 `;
 // name: [масштаб м/повтор, сила нормали, GLSL-код H и M]
 const L = {};
-const def = (name, size, str, h, m) => L[name] = { size, str, code: `float H(vec2 p){ ${h} }\nvec3 M(vec2 p,float h,out float r,out float mt,out float ao){ mt=1.; ao=1.; r=.8; vec3 c=vec3(.8); ${m} return c; }` };
+const def = (name, size, str, h, m) => L[name] = { size, str, H: `float H(vec2 p){ ${h} }`, M: `vec3 M(vec2 p,float h,out float r,out float mt,out float ao){ mt=1.; ao=1.; r=.8; vec3 c=vec3(.8); ${m} return c; }` };
 
 def('plain', 2, 1.2, `return .5+.18*(pf1(p,8,5,1)-.5)+.06*(pf1(p,64,3,5)-.5);`, `float n=pf1(p,5,5,9); c=vec3(.80+.18*n); c*=mix(.86,1.,sst(.25,.5,pf1(p,14,4,3))); r=.72+.2*n;`);
 def('deck', 1.6, 2.6, `float x=p.x*8.; int i=int(floor(x)); float jo=h21(ivec2(i,3),1); float y=p.y+jo; float e=edge(x,.07)*edge(y,.012); float g=pf(vec2(p.x+float(i)*.137,p.y+jo),ivec2(80,5),4,i)*.5+pf(p,ivec2(160,16),2,4)*.2; vec2 q=vec2(fract(x)-.5,fract(y)); float nail=disk(vec2(abs(q.x)-.28,(q.y-.03)*12.),.06,.02)+disk(vec2(abs(q.x)-.28,(q.y-.97)*12.),.06,.02); return e*(.62+.28*g+h21(ivec2(i,9),2)*.08)-nail*.12;`,
@@ -117,34 +117,7 @@ async function paint(r, A, B, N) {
     A.texture.generateMipmaps = B.texture.generateMipmaps = i === list.length - 1; fsPass(r, m, A, LAYER[k]); m.uniforms.p.value = 1; fsPass(r, m, B, LAYER[k]); m.dispose(); T.dispose();
   }); A.texture.generateMipmaps = B.texture.generateMipmaps = true; one.dispose();
 }
-export async function bakeTextures(renderer, onProgress) {
-  const N = Q.tex, D = LAYERS.length;
-  const mk = () => {
-    const rt = new THREE.WebGLArrayRenderTarget(N, N, D, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
-    rt.texture.wrapS = rt.texture.wrapT = THREE.RepeatWrapping; rt.texture.anisotropy = 8; rt.texture.generateMipmaps = true; return rt;
-  };
-  const A = mk(), B = mk();
-  for (let i = 0; i < D; i++) {
-    const l = L[LAYERS[i]];
-    const mat = fsMat(COMMON + l.code + /* glsl */`
-      void main(){ vec2 p=vUv; float h=H(p); float r,mt,ao; vec3 c=M(p,h,r,mt,ao);
-        if(uPass<.5){ o=vec4(sqrt(clamp(c,0.,1.)),clamp(mt,0.,1.)); return; }
-        float e=1./uRes; float hx=H(fract(p+vec2(e,0.)))-H(fract(p-vec2(e,0.)-0.)+0.), hy=H(fract(p+vec2(0.,e)))-H(fract(p-vec2(0.,e)));
-        vec3 n=normalize(vec3(-hx*uStr,-hy*uStr,2.*e*${l.size.toFixed(2)}*22.)); o=vec4(n.xy*.5+.5,clamp(r,.04,1.),clamp(ao,0.,1.)); }`,
-      { uPass: { value: 0 }, uRes: { value: N }, uStr: { value: l.str } });
-    const last = i === D - 1;
-    A.texture.generateMipmaps = B.texture.generateMipmaps = last || i === 0;
-    fsPass(renderer, mat, A, i); mat.uniforms.uPass.value = 1; fsPass(renderer, mat, B, i);
-    mat.dispose();
-    if (i % 4 === 3) { onProgress?.(i / D); await new Promise(r => setTimeout(r)); }
-  }
-  await paint(renderer, A, B, N); U.tAlb.value = A.texture; U.tNrm.value = B.texture;
-
-  // 3D-шум для облаков: перлин-ворли
-  const S = Q.key === 'low' ? 48 : 96;
-  const n3d = new THREE.WebGL3DRenderTarget(S, S, S, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-  n3d.texture.wrapS = n3d.texture.wrapT = n3d.texture.wrapR = THREE.RepeatWrapping;
-  const m3 = fsMat(/* glsl */`uniform float uZ;
+const cloudNoise = () => fsMat(/* glsl */`uniform float uZ;
     uint hh(ivec3 p){ uint h=uint(p.x)*374761393u+uint(p.y)*668265263u+uint(p.z)*1440662683u; h=(h^(h>>13))*1274126177u; return h^(h>>16); }
     ivec3 w3(ivec3 a,int m){ return ((a%m)+m)%m; }
     float vn(vec3 p,int m){ vec3 f=fract(p); ivec3 i=ivec3(floor(p)); f=f*f*(3.-2.*f); float r=0.; for(int k=0;k<8;k++){ ivec3 c=ivec3(k&1,(k>>1)&1,k>>2); vec3 w=mix(1.-f,f,vec3(c)); r+=w.x*w.y*w.z*float(hh(w3(i+c,m))&0xffffu)/65535.; } return r; }
@@ -152,6 +125,37 @@ export async function bakeTextures(renderer, onProgress) {
     void main(){ vec3 p=vec3(vUv,uZ); float pe=0.,a=.5; int m=4; for(int i=0;i<4;i++){ pe+=a*vn(p*float(m),m); m*=2; a*=.5; }
       float w1=wo(p*4.,4)*.6+wo(p*8.,8)*.3+wo(p*16.,16)*.1, w2=wo(p*8.,8)*.6+wo(p*16.,16)*.4;
       o=vec4(clamp(pe/.94,0.,1.),w1,w2,vn(p*24.,24)); }`, { uZ: { value: 0 } });
+export async function bakeTextures(renderer, onProgress) {
+  const N = Q.tex, D = LAYERS.length;
+  const mk = () => {
+    const rt = new THREE.WebGLArrayRenderTarget(N, N, D, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+    rt.texture.wrapS = rt.texture.wrapT = THREE.RepeatWrapping; rt.texture.anisotropy = 8; rt.texture.generateMipmaps = true; return rt;
+  };
+  const A = mk(), B = mk();
+  // высота считается отдельным проходом, нормаль берётся из готовой высоты: шейдеры короче и собираются быстро
+  const tH = new THREE.WebGLRenderTarget(N, N, { type: THREE.FloatType, format: THREE.RedFormat, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  const jobs = LAYERS.map(k => { const l = L[k]; return [fsMat(COMMON + l.H + ' void main(){ o=vec4(H(vUv),0.,0.,1.); }'), fsMat(COMMON + l.M + /* glsl */`
+      uniform sampler2D tH; ivec2 I; float hh(int a,int b){ int n=int(uRes); return texelFetch(tH,ivec2((I.x+a+n)%n,(I.y+b+n)%n),0).r; }
+      void main(){ I=ivec2(gl_FragCoord.xy); vec2 p=vUv; float h=hh(0,0); float r,mt,ao; vec3 c=M(p,h,r,mt,ao);
+        if(uPass<.5){ o=vec4(sqrt(clamp(c,0.,1.)),clamp(mt,0.,1.)); return; }
+        float e=1./uRes; float hx=hh(1,0)-hh(-1,0), hy=hh(0,1)-hh(0,-1);
+        vec3 n=normalize(vec3(-hx*uStr,-hy*uStr,2.*e*${l.size.toFixed(2)}*22.)); o=vec4(n.xy*.5+.5,clamp(r,.04,1.),clamp(ao,0.,1.)); }`,
+      { uPass: { value: 0 }, uRes: { value: N }, uStr: { value: l.str }, tH: { value: tH.texture } })]; });
+  const m3 = cloudNoise(); await warm(renderer, [...jobs.flat(), m3], A, p => onProgress?.(p * .8));
+  for (let i = 0; i < D; i++) {
+    const [mh, mat] = jobs[i], last = i === D - 1;
+    A.texture.generateMipmaps = B.texture.generateMipmaps = last || i === 0;
+    fsPass(renderer, mh, tH); mat.uniforms.uPass.value = 0; fsPass(renderer, mat, A, i); mat.uniforms.uPass.value = 1; fsPass(renderer, mat, B, i);
+    mh.dispose(); mat.dispose();
+    if (i % 4 === 3) { onProgress?.(.8 + .2 * i / D); await new Promise(r => setTimeout(r)); }
+  }
+  tH.dispose();
+  await paint(renderer, A, B, N); U.tAlb.value = A.texture; U.tNrm.value = B.texture;
+
+  // 3D-шум для облаков: перлин-ворли
+  const S = Q.key === 'low' ? 48 : 96;
+  const n3d = new THREE.WebGL3DRenderTarget(S, S, S, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  n3d.texture.wrapS = n3d.texture.wrapT = n3d.texture.wrapR = THREE.RepeatWrapping;
   for (let z = 0; z < S; z++) { m3.uniforms.uZ.value = (z + .5) / S; fsPass(renderer, m3, n3d, z); if (z % 24 === 23) await new Promise(r => setTimeout(r)); }
   m3.dispose(); U.tNoise3.value = n3d.texture;
   renderer.setRenderTarget(null);

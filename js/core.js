@@ -37,7 +37,9 @@ export const isTouch = typeof window !== 'undefined' && (('ontouchstart' in wind
 const params = new URLSearchParams(location.search);
 export function loadPref(k, d) { try { const v = localStorage.getItem('lampada.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } }
 export function savePref(k, v) { try { localStorage.setItem('lampada.' + k, JSON.stringify(v)); } catch { /* хранилище недоступно */ } }
-export const qName = params.get('q') || loadPref('quality', isTouch ? 'low' : 'high');
+// какая видеокарта досталась браузеру: на ноутбуках Windows часто отдаёт ему встроенную
+export const GPU = (() => { try { const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('webgl2', { powerPreference: 'high-performance' }); if (!g) return { name: '', weak: false }; const x = g.getExtension('WEBGL_debug_renderer_info'), full = String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER) || ''); g.getExtension('WEBGL_lose_context')?.loseContext(); const m = full.match(/ANGLE \([^,]*, *([^,]*?)(?: *\(0x[0-9A-Fa-f]+\))?(?: Direct3D| \(|,|$)/), name = (m ? m[1] : full).replace(/\((R|TM)\)/g, '').replace(/\s+/g, ' ').trim(); return { name, weak: /(UHD|HD|Iris[^,]*) Graphics|Radeon(\(TM\))? Graphics|Vega \d+ Graphics|Microsoft Basic|SwiftShader|llvmpipe/i.test(full) && !/Arc|RTX|GTX|Radeon(\(TM\))? RX/i.test(full) }; } catch { return { name: '', weak: false }; } })();
+export const qName = params.get('q') || loadPref('quality', isTouch || GPU.weak ? 'low' : 'high');
 export const Q = { ...(QUALITY[qName] || QUALITY.high), key: QUALITY[qName] ? qName : 'high' };
 export const DEBUG = params.has('debug');
 if (params.has('tex')) Q.tex = +params.get('tex');
@@ -183,6 +185,13 @@ const fsScene = new THREE.Scene(); fsScene.add(fsMesh); fsScene.matrixAutoUpdate
 export const FS_VERT = `out vec2 vUv; void main(){ vUv=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }`;
 export function fsMat(frag, uniforms = {}, opt = {}) {
   return new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: FS_VERT, fragmentShader: 'precision highp float; precision highp int; precision highp sampler2DArray; precision highp sampler3D;\nin vec2 vUv; ' + (opt.outs || 'layout(location=0) out vec4 o;') + '\n' + frag, uniforms, depthTest: false, depthWrite: false, ...(opt.mat || {}) });
+}
+// прогрев: все шейдеры уходят на сборку разом, драйвер собирает их параллельно, страница не замирает
+export async function warm(renderer, what, target, onP) {
+  let scene = what, cam = fsCam; if (Array.isArray(what)) { scene = new THREE.Scene(); for (const m of what) { const o = new THREE.Mesh(fsGeo, m); o.frustumCulled = false; scene.add(o); } } else { scene = what.scene; cam = what.cam; }
+  const old = renderer.getRenderTarget(); renderer.setRenderTarget(target); const set = [...renderer.compile(scene, cam)]; renderer.setRenderTarget(old);
+  const wait = new Set(set.map(m => renderer.properties.get(m).currentProgram).filter(Boolean)), n = wait.size, t0 = performance.now();
+  while (wait.size && performance.now() - t0 < 90000) { for (const p of wait) if (p.isReady()) wait.delete(p); onP?.(1 - wait.size / Math.max(n, 1)); if (wait.size) await new Promise(r => setTimeout(r, 16)); }
 }
 export function fsPass(renderer, mat, target, layer = 0) {
   fsMesh.material = mat; renderer.setRenderTarget(target, layer); renderer.render(fsScene, fsCam);

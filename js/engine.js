@@ -1,5 +1,5 @@
 // engine.js — рендер, плавающее начало координат (камера всегда в нуле), свет, тени, окружение, планеты
-import { THREE, V3, U, Q, clamp, mix, smoothstep, damp, FS_VERT, isTouch } from './core.js';
+import { THREE, V3, U, Q, clamp, mix, smoothstep, damp, FS_VERT, isTouch, warm } from './core.js';
 import { bakeTextures, makeSigns } from './textures.js';
 import { initMaterials, mats } from './material.js';
 import { loadArt, art } from './anime.js';
@@ -24,6 +24,7 @@ export class Engine {
     const r = this.r; onP(.03, 'Строгаю доски и лью латунь'); await bakeTextures(r, p => onP(.03 + p * .5, 'Строгаю доски и лью латунь')); makeSigns(); initMaterials(); await loadArt(r.capabilities.maxTextureSize); onP(.56, 'Развешиваю звёзды'); await tick();
     this.sky = new Sky(r, this.scene); this.post = new Post(r, this.scene, this.cam); onP(.62, 'Леплю планеты'); await tick();
     this.store = new TileStore(r); this.planets = []; for (const d of PLANETS) { this.planets.push(new Planet(d, this.store, this.scene)); } this.byKey = Object.fromEntries(this.planets.map(p => [p.key, p]));
+    await warm(r, [...this.planets.flatMap(p => [p.terrain.mH, p.terrain.mA, p.terrain.mB]), this.store.copyH, ...Object.values(this.post).filter(m => m && m.isMaterial)], this.store.tmp, p => onP(.62 + .05 * p, 'Леплю планеты'));
     this.lights(); this.envs = {}; this.pmrem = new THREE.PMREMGenerator(r); this.setEnv('space', [V3(.035, .05, .11), V3(.20, .13, .10), V3(.02, .025, .06)], 1.5);
     if (this.log) this.scene.traverse(o => o.material && o.material.isShaderMaterial && logPatch(o.material));
     this.scene.onBeforeRender = () => { }; return this;
