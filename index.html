@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<title>Лампада — парусная одиссея</title>
+<title>Лампада</title>
 <meta name="claude:search" content="Браузерная 3D-игра-песочница на three.js: парусный космос с деревянным галеоном «Мотылёк», восемь планет-миров с городами в стиле стимпанк, киберпанк, соларпанк, дизельпанк, постапокалипсис, живые и заброшенные станции, оружие, квесты. Вид от третьего лица, бесшовная посадка.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -16,10 +16,12 @@
   <div id="loc"><b id="place"></b><span id="zone"></span></div>
   <div id="quest"></div>
   <div id="marks"></div>
-  <div id="cross"><i></i><i></i><i></i><i></i><u></u></div>
+  <div id="cross"><svg viewBox="-150 -150 300 300" aria-hidden="true"><g id="rt"><path/><path/><path/><path/></g><circle id="rd" r="1.7"/><g id="hx"><path d="M-13-13-6-6M13-13 6-6M-13 13-6 6M13 13 6 6"/></g><g id="bl"><path d="M-7-7 7 7M7-7-7 7"/></g><g id="rl"><circle r="34" class="a"/><circle r="34" class="s" pathLength="100"/><circle r="34" class="p" pathLength="100"/><path class="n" d="M0-40V-27"/></g></svg></div>
+  <div id="scope" hidden><i></i><b></b><span></span></div>
+  <div id="hurtd"></div>
   <div id="prompt" hidden></div>
   <div id="toasts"></div>
-  <div id="vit"><div class="bar hp"><i id="hp"></i></div><div id="gun"><b id="ammo"></b><span id="gname"></span></div><div id="purse"></div></div>
+  <div id="vit"><div id="xp"><b></b><div class="bar"><i></i></div></div><div class="bar hp"><i id="hp"></i></div><div id="gun"><b id="ammo"></b><span id="gname"></span></div><div id="purse"></div><div id="gad"></div></div>
   <div id="ship"><div class="dial"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50" class="tr"/><circle cx="60" cy="60" r="50" class="en" id="en"/><circle cx="60" cy="60" r="41" class="tr2"/><circle cx="60" cy="60" r="41" class="th" id="th"/></svg><div><b id="spd"></b><span>м/с</span></div></div><div class="col"><span id="alt"></span><span id="eng"></span><span id="auto"></span></div></div>
   <div id="keys"></div>
   <div id="fps"></div>

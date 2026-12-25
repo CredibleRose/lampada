@@ -145,7 +145,7 @@ export class Geo {
     this.set(50, hex, { e: o.e ?? .42, r: o.flick ? 1.7 + hash1(x + y) * .25 : 1 }); this.face(0, 0, .01, w / 2, 0, 0, 0, h / 2, 0, 0, 0, signUV(text)); if (o.two) { this.face(0, 0, -.13, -w / 2, 0, 0, 0, h / 2, 0, 0, 0, signUV(text)); }
     this.pop();[this.ly, this.tr, this.tg, this.tb, this.me, this.em, this.ro, this.us, this.tess] = s; return this;
   }
-  lamp(x, y, z, hex, i = 1, range = 9, o) { _v.set(x, y, z).applyMatrix4(this.m); this.lamps.push({ x: _v.x, y: _v.y, z: _v.z, c: new THREE.Color(hex), i, r: range, ...o }); return this; }
+  lamp(x, y, z, hex, i = 1, range = 9, o) { _v.set(x, y, z).applyMatrix4(this.m); const c = new THREE.Color(hex); if (this.warm && c.r > c.b * 1.6 && c.g > c.r * .16) { const l = Math.max(c.r, c.g, c.b); c.lerp(_c.setRGB(l, l * .80, l * .58), this.warm); } this.lamps.push({ x: _v.x, y: _v.y, z: _v.z, c, i, r: range, ...o }); return this; }
   // лестница: ступени + наклонная поверхность для ходьбы (вдоль −z вверх)
   stairs(x, y0, z, w, h, d, n, o = {}) { const s = this.solid; this.solid = false; for (let i = 0; i < n; i++) { const t = (i + 1) / n; this.box(x, y0 + h * t - .05, z - d * (i + .5) / n, w, .1, d / n + .05); if (o.riser) this.box(x, y0 + h * t - h / n / 2 - .05, z - d * i / n - .02, w, h / n, .04); } this.solid = s; if (this.col) this.ramp(x, z - d / 2, w, d, y0, y0 + h); return this; }
   // печём свет ламп в вершины (дёшево и красиво: сотни фонарей без динамики)
@@ -171,12 +171,26 @@ export class Geo {
   mesh(mat, o = {}) { const m = new THREE.Mesh(this.finish(), mat); m.castShadow = o.cast ?? true; m.receiveShadow = true; m.frustumCulled = o.cull ?? true; return m; }
 }
 
+// большие слитые модели режем на куски по клеткам: в кадр и в тени идут только видимые
+export function splitMesh(m, cell = 13, ch = 9, min = 9000) {
+  const g = m.geometry, I = g.index && g.index.array; if (!I || I.length < min * 3) return [m]; const P = g.attributes.position.array, B = new Map();
+  for (let i = 0; i < I.length; i += 3) { const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3; const k = Math.floor((P[a] + P[b] + P[c]) / 3 / cell) * 73856093 ^ Math.floor((P[a + 1] + P[b + 1] + P[c + 1]) / 3 / ch) * 19349663 ^ Math.floor((P[a + 2] + P[b + 2] + P[c + 2]) / 3 / cell) * 83492791; let q = B.get(k); if (!q) B.set(k, q = []); q.push(I[i], I[i + 1], I[i + 2]); }
+  const L = [], rest = []; for (const q of B.values()) if (q.length < 900) for (const v of q) rest.push(v); else L.push(q); if (rest.length) L.push(rest); const T = I.constructor, out = [];
+  L.forEach((q, n) => { const h = new THREE.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(new THREE.BufferAttribute(new T(q), 1)); const bx = new THREE.Box3(), v = V3(); for (const i of q) bx.expandByPoint(v.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2])); h.boundingBox = bx; h.boundingSphere = bx.getBoundingSphere(new THREE.Sphere()); if (n === 0) { m.geometry = h; out.push(m); return; } const c = new THREE.Mesh(h, m.material); c.castShadow = m.castShadow; c.receiveShadow = m.receiveShadow; c.layers.mask = m.layers.mask; c.renderOrder = m.renderOrder; c.customDepthMaterial = m.customDepthMaterial; c.matrixAutoUpdate = false; m.add(c); out.push(c); });
+  return out;
+}
+
+// прячем куски, до которых от камеры дальше lim (сдвиг группы дан относительно камеры)
+const _cq = new THREE.Quaternion(), _cv = V3();
+export function cullChunks(group, L, lim) { if (!L) return; _cv.copy(group.position).negate().applyQuaternion(_cq.copy(group.quaternion).invert()); for (const c of L) { const b = c.geometry.boundingSphere, on = b.center.distanceTo(_cv) - b.radius < lim; if (on !== (c.layers.mask !== 0)) c.layers.mask = on ? 1 : 0; } }
+
 // ---------- мир столкновений в плоских координатах ----------
 const CS = 6; const key = (a, b) => (a + 5000) * 10007 + (b + 5000);
 export class Space {
   constructor(name = '') { this.name = name; this.h = new Map(); this.all = []; this.ground = null; this.zones = []; this.acts = []; this.lamps = []; this.bound = null; this._id = 0; }
   put(o, r) { this.all.push(o); o.id = ++this._id; o.on = true; const a = Math.floor((o.x - r) / CS), b = Math.floor((o.x + r) / CS), c = Math.floor((o.z - r) / CS), d = Math.floor((o.z + r) / CS); for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) { const k = key(i, j); let q = this.h.get(k); if (!q) this.h.set(k, q = []); q.push(o); } return o; }
   box(x, y, z, w, h, d, ry = 0, extra) { return this.put({ t: 0, x, y0: y - h / 2, y1: y + h / 2, z, hw: w / 2, hd: d / 2, c: Math.cos(ry), s: Math.sin(ry), ...extra }, Math.hypot(w, d) / 2 + .6); }
+  drop(o) { o.on = false; this.all = this.all.filter(q => q !== o); for (const q of this.h.values()) { const i = q.indexOf(o); if (i >= 0) q.splice(i, 1); } }
   cyl(x, y, z, r, h, extra) { return this.put({ t: 1, x, y0: y, y1: y + h, z, r, ...extra }, r + .6); }
   ramp(x, y, z, w, d, y0, y1, ry = 0) { return this.put({ t: 2, x, z, hw: w / 2, hd: d / 2, y0: y + y0, y1: y + y1, c: Math.cos(ry), s: Math.sin(ry) }, Math.hypot(w, d) / 2 + .6); }
   near(x, z) { return this.h.get(key(Math.floor(x / CS), Math.floor(z / CS))) || none; }

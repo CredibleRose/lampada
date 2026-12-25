@@ -1,5 +1,6 @@
 // sky.js — туманность, звёзды, Лампада (умирающая звезда внутри гигантского разбитого фонаря), пыль, кометы, пояс осколков
 import { THREE, V3, U, Q, RNG, fsMat, fsPass, GLSL_NOISE, TAU, PI, mix, clamp, col } from './core.js';
+import { DUSK, duskU } from './cloudsea.js';
 import { Geo } from './builder.js';
 import { mats } from './material.js';
 
@@ -24,8 +25,8 @@ export class Sky {
   constructor(renderer, scene) {
     this.group = new THREE.Group(); scene.add(this.group); this.nebula = makeNebula(renderer);
     const box = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3, side: THREE.BackSide, depthTest: false, depthWrite: false, uniforms: { tN: { value: this.nebula }, uK: { value: 1 } },
-      vertexShader: `out vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position*10.,1.); gl_Position=p; }`, fragmentShader: `precision highp float; in vec3 vD; out vec4 o; uniform samplerCube tN; uniform float uK; void main(){ o=vec4(texture(tN,normalize(vD)).rgb*uK,0.); }`
+      glslVersion: THREE.GLSL3, side: THREE.BackSide, depthTest: false, depthWrite: false, uniforms: { ...duskU, tN: { value: this.nebula }, uK: { value: 1 } },
+      vertexShader: `out vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position*10.,1.); gl_Position=p; }`, fragmentShader: `precision highp float; in vec3 vD; out vec4 o; uniform samplerCube tN; uniform float uK; ${DUSK} void main(){ vec3 d=normalize(vD),n=texture(tN,d).rgb; vec3 c=n*uK; if(uDk>.002) c=mix(c,duskSky(d)+n*(1.2+2.2*smoothstep(.05,.6,dot(d,uDu))),uDk); o=vec4(c,0.); }`
     })); box.frustumCulled = false; box.renderOrder = -100; this.bg = box; this.group.add(box);
     // звёзды
     const r = RNG(77), n = Q.key === 'low' ? 3500 : 9000, P = new Float32Array(n * 3), C = new Float32Array(n * 4);
@@ -83,7 +84,7 @@ export class Sky {
   }
   update(dt, cam, velRel, atmoFade, inSpace) {
     const t = U.uTime.value; this.lantern.position.set(-cam.x, -cam.y, -cam.z); this.cage.rotation.y = this.panes.rotation.y = t * .006; this.belt.position.copy(this.lantern.position); this.belt.visible = inSpace > .35 || !this.b1; this.b1 = 1; this.belt.rotation.y = t * .0002;
-    this.stars.material.uniforms.uK.value = atmoFade; this.bg.material.uniforms.uK.value = mix(.06, 1, atmoFade);
+    this.stars.material.uniforms.uK.value = atmoFade * (1 - .45 * duskU.uDk.value); this.bg.material.uniforms.uK.value = mix(.06, 1, atmoFade);
     const du = this.dust.material.uniforms; du.uCam.value.set((cam.x / 500) % 1, (cam.y / 500) % 1, (cam.z / 500) % 1); du.uVel.value.copy(velRel).multiplyScalar(-.03).clampLength(0, 60); du.uK.value = inSpace * clamp(.15 + velRel.length() / 260, 0, 1.4); this.dust.visible = inSpace > .02;
     for (const c of this.comets) { const M = t * c.sp + c.ph; let E = M; for (let i = 0; i < 4; i++) E = M + c.e * Math.sin(E); const x = c.a * (Math.cos(E) - c.e), z = c.a * Math.sqrt(1 - c.e * c.e) * Math.sin(E); c.p.set(x, z * Math.sin(c.inc), z * Math.cos(c.inc)); c.g.position.copy(c.p).sub(cam); const d = c.p.length(); c.m.material.uniforms.uDir.value.copy(c.p).normalize(); c.m.material.uniforms.uL.value = clamp(1.6e9 / d, 6000, 42000); }
   }

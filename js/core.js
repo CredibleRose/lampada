@@ -28,10 +28,10 @@ export const hash1 = n => fract(Math.sin(n * 127.1) * 43758.5453);
 
 // ---------- качество ----------
 export const QUALITY = {
-  ultra: { name: 'Ультра', tex: 1024, scale: 1, msaa: 4, shadow: 4096, shadowFar: 2048, ao: 1, clouds: 1, cloudSteps: 44, lod: 2.6, grass: 1, veg: 1, ssr: 1, slots: 900, tile: 128, bloom: 7, points: 8, atmo: 14 },
-  high:  { name: 'Высокое', tex: 1024, scale: 1, msaa: 4, shadow: 2048, shadowFar: 2048, ao: 1, clouds: 1, cloudSteps: 30, lod: 2.1, grass: .7, veg: .8, ssr: 1, slots: 700, tile: 128, bloom: 7, points: 8, atmo: 12 },
-  medium:{ name: 'Среднее', tex: 512, scale: .85, msaa: 0, shadow: 2048, shadowFar: 1024, ao: 1, clouds: 1, cloudSteps: 20, lod: 1.7, grass: .4, veg: .55, ssr: 0, slots: 500, tile: 128, bloom: 6, points: 6, atmo: 9 },
-  low:   { name: 'Лёгкое', tex: 256, scale: .65, msaa: 0, shadow: 1024, shadowFar: 1024, ao: 0, clouds: 1, cloudSteps: 12, lod: 1.25, grass: .15, veg: .3, ssr: 0, slots: 256, tile: 64, bloom: 5, points: 4, atmo: 7 },
+  ultra: { gi: 1, name: 'Ультра', pom: 36, pomS: 12, pomR: 22, tess: 2, paint: 5, lampSh: 1024, fog: 26, bits: 5200, tex: 1024, scale: 1, msaa: 4, shadow: 4096, shadowFar: 2048, ao: 1, clouds: 1, cloudSteps: 44, lod: 2.6, grass: 1, veg: 1, ssr: 1, slots: 900, tile: 128, bloom: 7, points: 8, atmo: 14 },
+  high:  { gi: 1, name: 'Высокое', pom: 14, pomS: 6, pomR: 11, paint: 5, lampSh: 512, fog: 20, bits: 3600, tex: 1024, scale: 1, msaa: 4, shadow: 2048, shadowFar: 2048, ao: 1, clouds: 1, cloudSteps: 30, lod: 2.1, grass: .7, veg: .8, ssr: 1, slots: 700, tile: 128, bloom: 7, points: 8, atmo: 12 },
+  medium:{ name: 'Среднее', paint: 4.2, near: 60, farN: 3, lampSh: 0, fog: 14, bits: 1500, tex: 512, scale: .85, msaa: 0, shadow: 2048, shadowFar: 1024, ao: 1, clouds: 1, cloudSteps: 20, lod: 1.7, grass: .4, veg: .55, ssr: 0, slots: 500, tile: 128, bloom: 6, points: 6, atmo: 9 },
+  low:   { name: 'Лёгкое', paint: 3.4, near: 32, farN: 5, lampSh: 0, fog: 8, bits: 420, tex: 256, scale: .65, msaa: 0, shadow: 1024, shadowFar: 1024, ao: 0, clouds: 1, cloudSteps: 12, lod: 1.25, grass: .15, veg: .3, ssr: 0, slots: 256, tile: 64, bloom: 5, points: 4, atmo: 7 },
 };
 export const isTouch = typeof window !== 'undefined' && (('ontouchstart' in window) || navigator.maxTouchPoints > 1) && matchMedia('(pointer: coarse)').matches;
 const params = new URLSearchParams(location.search);
@@ -49,16 +49,21 @@ export const U = {
   uTime: { value: 0 },
   uSunDir: { value: V3(0, 1, 0) },       // направление на светило (мировые оси)
   uSunCol: { value: new THREE.Color(1, 1, 1) },
+  uLitK: { value: new THREE.Vector4(1, 1, 1, 0) }, // окна: доля горящих, яркость (днём меньше)
+  uSMat: { value: new THREE.Matrix4() }, uBnK: { value: 0 }, uBnC: { value: new THREE.Color(.34, .26, .17) }, uBnU: { value: V3(0, 1, 0) }, // отскок солнца от земли
   uWet: { value: 0 },                     // мокрые поверхности (дождь)
   uSky: { value: 1 },                     // видимость неба для динамических объектов (0 — внутри)
   uAmb: { value: new THREE.Color(0, 0, 0) }, // добавочный рассеянный свет зоны
   tAlb: { value: null }, tNrm: { value: null }, // библиотека материалов
   tNoise3: { value: null },
+  uClB: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 1)) }, // облака и просветы, поставленные по месту
   tPrev: { value: null }, tPrevZ: { value: null }, uPrevVP: { value: new THREE.Matrix4() }, uCamDelta: { value: V3() }, uSSR: { value: 0 },
   uFlick: { value: 1 },                   // общее мигание аварийного света
   uUp: { value: V3(0, 1, 0) },            // местная вертикаль
   tSkyA: { value: null }, uSkyR: { value: V3(1, 0, 0) }, uSkyF: { value: V3(0, 0, 1) }, uSkyP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSkyC: { value: V3(1, 1, 1) }, // рисованные облака: базис от светила, (сила, мип, сдвиг, —), цвет
   uSnowK: { value: 0 },
+  tWear: { value: null }, tSheet: { value: null }, // износ поверхностей; листы картин, ковров, корешков, листьев и бумаг
+  uWearI: { value: new THREE.Vector4(.5, .1, .2, 0) }, uWearO: { value: new THREE.Vector4(.45, .0, .1, 0) }, uFlr: { value: 0 }, // внутри / снаружи: износ, лужи, пыль; высота пола от камеры
   uSparks: { value: 0 },                  // сколько искр вернули (влияет на светило)
 };
 
@@ -169,7 +174,7 @@ export function runJobs(ms) {
   const t0 = performance.now();
   while (jobs.length && performance.now() - t0 < ms) {
     const j = jobs[0]; let r;
-    try { r = j.gen.next(); } catch (e) { console.error('job', e); r = { done: true }; }
+    try { r = j.gen.next(); } catch (e) { console.error('job', e.stack || e); r = { done: true }; }
     if (r.done) { jobs.splice(jobs.indexOf(j), 1); j.res(r.value); }
   }
   return jobs.length;

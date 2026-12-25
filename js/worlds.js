@@ -2,13 +2,15 @@
 // поэтому картинка, физика и расстановка деревьев всегда совпадают. Внутри функций координаты в километрах.
 import { fbm, ridge, n3, cellF, cellE, cellR, mtn, stp, smoothstep, mix, clamp, abs, min, max, pow, sin, cos, floor, sqrt, exp, fract } from './core.js';
 
+import { LAND } from './land.js';
+
 const V = (r, g, b) => ({ x: r, y: g, z: b });
 // ================= Матушка Ло: луга, рощи, каменный лес, террасы, снежный хребет, реки =================
 function loM(x, y, z) { return smoothstep(0.03, 0.19, fbm(x * 0.26 + 31, y * 0.26, z * 0.26, 4)); }
 function loP(x, y, z) { return smoothstep(0.05, 0.11, fbm(x * 0.42 + 70, y * 0.42 + 9, z * 0.42, 3)) * (1 - loM(x, y, z)); }
 function loT(x, y, z) { return smoothstep(0.05, 0.12, fbm(x * 0.5 + 12, y * 0.5 + 44, z * 0.5, 3)) * (1 - loM(x, y, z)) * (1 - loP(x, y, z)); }
 function loR(x, y, z) { let w = fbm(x * 1.1, y * 1.1, z * 1.1 + 7, 3) * 0.5; return abs(fbm(x * 0.30 + 3 + w, y * 0.30 - w, z * 0.30 + w, 3)); }
-function loPil(x, y, z) { let w = fbm(x * 9, y * 9, z * 9, 3) * 0.55; let f = cellF(x * 6.2 + w, y * 6.2, z * 6.2 - w); let r = cellR(x * 6.2 + w, y * 6.2, z * 6.2 - w); let R1 = 0.20 + 0.16 * r; let a = smoothstep(R1 + 0.035, R1 - 0.02, f); return a * (62 + 100 * r + fbm(x * 40, y * 40, z * 40, 3) * 26) * step2(r, 0.18) + smoothstep(R1 + 0.22, R1, f) * 16; }
+function loPil(x, y, z) { let w = fbm(x * 9, y * 9, z * 9, 3) * 0.55; let f = cellF(x * 6.2 + w, y * 6.2, z * 6.2 - w); let r = cellR(x * 6.2 + w, y * 6.2, z * 6.2 - w); let R1 = 0.27 + 0.16 * r; let t = clamp((R1 + 0.10 - f) / (R1 * 0.86 + 0.10), 0, 1); let p = t * t * (3 - 2 * t); let e = smoothstep(0.03, 0.32, cellE(x * 6.2 + w, y * 6.2, z * 6.2 - w)); return (p * (54 + 118 * r + fbm(x * 30, y * 30, z * 30, 3) * 46 * t) * step2(r, 0.30) + smoothstep(R1 + 0.24, R1, f) * 16) * e; }
 function step2(r, a) { return smoothstep(a, a + 0.02, r); }
 
 // ================= Куранты: слоёные каньоны, шестерни, озёра масла =================
@@ -44,6 +46,18 @@ function stK(x, y, z) { return smoothstep(0.05, 0.12, fbm(x * 0.6 + 81, y * 0.6,
 function miS(x, y, z) { let w = fbm(x * 1.0, y * 1.0, z * 1.0, 3) * 0.5; return fbm(x * 0.4 + 9 + w, y * 0.4, z * 0.4 + w, 4); }
 function miC(x, y, z) { return smoothstep(0.02, 0.10, fbm(x * 0.5 + 77, y * 0.5 + 5, z * 0.5, 3)); }
 
+// ================= Бездонь: кольцо скал посреди океана, внутри — провал =================
+// l — метры от середины города, ответ — метры относительно площадок у ворот. y=0 у ворот, город спускается к провалу, снаружи встают ярусы и гребень
+export function crater(l, x, y, z) {
+  x = x * 8.6; y = y * 8.6; z = z * 8.6; let w = fbm(x * 7, y * 7, z * 7, 3); let q = l + w * 34;
+  let t = clamp((l - 104) / 96, 0, 1); let h = -26 * (1 - (t * 0.5 + t * t * (3 - 2 * t) * 0.5)) - 0.9 * (1 - smoothstep(203, 209, l)) - 3.2 * (1 - smoothstep(168, 203, l));
+  h = mix(h, -230, smoothstep(28.5, 30.5, l) * (1 - smoothstep(97, 99, l)));
+  let s = clamp((q - 288) / 112, 0, 1) * 8; let k = floor(s); h = h + (k + smoothstep(0.66, 0.97, s - k)) / 8 * 78;
+  let p = smoothstep(386, 424, q); let rg = mtn(x * 6, y * 6, z * 6, 3); h = h + p * (6 + 74 * rg + w * 30);
+  let o = smoothstep(428, 575, q + rg * 34 - 10); h = mix(h, -45.5 + fbm(x * 14, y * 14, z * 14, 3) * 9 - 14 * smoothstep(600, 900, l), o * (0.55 + 0.45 * o));
+  return h + p * fbm(x * 34, y * 34, z * 34, 4) * 13;
+}
+
 export const WORLDS = {
   lo: {
     R: 7500, maxH: 900, fn: [step2, loM, loP, loT, loR, loPil],
@@ -66,11 +80,11 @@ export const WORLDS = {
     surf: `x*=7.5;y*=7.5;z*=7.5; float n=fbm(x*3.,y*3.,z*3.,5.)+.5,f=fbm(x*16.,y*16.,z*16.,4.)+.5; float M=loM(x,y,z),P=loP(x,y,z),T=loT(x,y,z);
       alb=mix(vec3(.10,.20,.035),vec3(.22,.33,.075),n); alb=mix(alb,vec3(.36,.36,.10),smoothstep(.55,.8,fbm(x*1.3+4.,y*1.3,z*1.3,4.)+.5)*.7);
       float al=smoothstep(150.,240.,h+f*60.)*M; alb=mix(alb,vec3(.25,.26,.13),al*.8); third=al*.34;
-      float sn=smoothstep(300.,350.,h+(f-.5)*110.-slope*70.); alb=mix(alb,vec3(.86,.90,.97),sn); third=mix(third,1.,sn);
+      float sn=smoothstep(430.,500.,h+(f-.5)*110.-slope*70.); alb=mix(alb,vec3(.86,.90,.97),sn); third=mix(third,1.,sn);
       float dk=T*smoothstep(.06,.16,slope)*(1.-step(.5,sn)); alb=mix(alb,vec3(.22,.15,.09),dk*.7); third=mix(third,.34,dk); // бровки террас
       float q=fract((h*1.35+8.)/3.6); vec3 wp=mix(vec3(.10,.17,.08),vec3(.17,.30,.06),step(.45,n)); alb=mix(alb,wp,T*(1.-smoothstep(.02,.07,slope))*(1.-sn));
       float be=smoothstep(3.2,1.2,h+(f-.5)*1.2); alb=mix(alb,vec3(.55,.46,.32),be); third=mix(third,.67,be); alb=mix(alb,vec3(.20,.22,.16),smoothstep(-.5,-3.,h));
-      vec3 rk=mix(vec3(.30,.27,.23),vec3(.46,.42,.36),fbm(x*30.,y*30.+h*.02,z*30.,4.)+.5); rk=mix(rk,vec3(.16,.22,.09),smoothstep(.55,.75,f)*.5*(1.-sn)); steep=smoothstep(.30,.46,slope); alb=mix(alb,rk,steep*(1.-sn*.4)); alb=mix(alb,vec3(.27,.30,.14),siteW(d,0)*.35);`
+      vec3 rk=mix(vec3(.30,.27,.23),vec3(.46,.42,.36),fbm(x*30.,y*30.+h*.02,z*30.,4.)+.5); rk=mix(rk,vec3(.17,.26,.09),smoothstep(.45,.70,f)*.7*(1.-sn)); steep=smoothstep(.42,.64,slope+(f-.5)*.16); alb=mix(alb,rk,steep*(1.-sn*.4)); alb=mix(alb,vec3(.27,.30,.14),siteW(d,0)*.35);`
   },
   kuranty: {
     R: 7800, maxH: 520, fn: [kuC, kuP, kuG], cityLift: 40,
@@ -83,12 +97,11 @@ export const WORLDS = {
       return h + fbm(x * 16, y * 16, z * 16, 4) * 4 + fbm(x * 90, y * 90, z * 90, 2) * 0.5;
     },
     biome(x, y, z, h) { x *= 7.8; y *= 7.8; z *= 7.8; if (h < 4) return 'oil'; const c = kuC(x, y, z); if (kuP(x, y, z) > .5 && c > .15) return 'crags'; if (c < .10) return 'canyon'; if (kuG(x, y, z) > .5) return 'pipes'; return 'mesa'; },
-    names: { oil: 'Масляное озеро', crags: 'Медные кручи', canyon: 'Медный каньон', pipes: 'Лес труб', mesa: 'Плато шестерён' }, map: { oil: [40, 40, 50], crags: [180, 120, 90], canyon: [200, 110, 70], pipes: [150, 130, 80], mesa: [210, 160, 110] },
-    sea: { level: -7, deep: 0x05070c, shallow: 0x142a2c, foam: 0x9fd8c8, amp: .15, crest: 30, chop: .25, rough: .05, oil: 1 },
-    layers: ['soil', 'patina', 'patina', 'plate', 'strata'], emis: V(6, 2.4, .5), metal: 0,
-    surf: `x*=7.8;y*=7.8;z*=7.8; float n=fbm(x*3.,y*3.,z*3.,5.)+.5,f=fbm(x*18.,y*18.,z*18.,4.)+.5; float c=kuC(x,y,z); float st=.5+.5*sin(h*.55+n*5.+f*2.); vec3 a1=mix(vec3(.38,.135,.065),vec3(.55,.27,.13),st); alb=mix(vec3(.46,.24,.13),vec3(.36,.17,.09),n);
-      steep=smoothstep(.16,.34,slope); alb=mix(alb,a1,steep); float vg=smoothstep(.58,.80,fbm(x*5.+3.,y*5.,z*5.,5.)+.5+.12*steep); alb=mix(alb,vec3(.13,.36,.29),vg*.72); third=mix(0.,.34,smoothstep(.5,.62,n)); third=mix(third,.67,smoothstep(.72,.85,fbm(x*7.,y*7.+9.,z*7.,4.)+.5));
-      float sh=smoothstep(5.,0.,h); alb=mix(alb,vec3(.10,.08,.07),sh*.8); alb=mix(alb,vec3(.12,.32,.27),smoothstep(.9,.3,abs(h-1.2))*.7); em=0.; alb=mix(alb,vec3(.33,.27,.22),siteW(d,0)*.6);`
+    names: { oil: 'Медное озеро', crags: 'Медные кручи', canyon: 'Медный каньон', pipes: 'Лес труб', mesa: 'Плато шестерён' }, map: { oil: [50, 120, 130], crags: [180, 120, 90], canyon: [200, 110, 70], pipes: [150, 130, 80], mesa: [210, 160, 110] },
+    sea: { level: -7, deep: 0x073044, shallow: 0x2a8a8c, foam: 0xe8f8f4, amp: .3, crest: 12, chop: .5, rough: .05 },
+    layers: ['grass', 'soil', 'sand', 'plate', 'strata'], emis: V(6, 2.4, .5), metal: 0,
+    surf: `x*=7.8;y*=7.8;z*=7.8; float n=fbm(x*3.,y*3.,z*3.,5.)+.5,f=fbm(x*18.,y*18.,z*18.,4.)+.5; float c=kuC(x,y,z); float st=.5+.5*sin(h*.075+n*3.); vec3 a1=mix(vec3(.36,.20,.14),vec3(.47,.29,.20),st*.6+.4*f); alb=mix(vec3(.43,.29,.12),vec3(.56,.40,.18),n); alb=mix(alb,vec3(.50,.26,.09),smoothstep(.58,.78,fbm(x*5.+3.,y*5.,z*5.,4.)+.5)*.55);
+      steep=smoothstep(.16,.34,slope); alb=mix(alb,a1,steep); third=0.; float sh=smoothstep(-1.,-6.,h); alb=mix(alb,vec3(.52,.43,.30),sh*(1.-steep)); third=mix(third,.67,sh); alb=mix(alb,vec3(.16,.34,.29),smoothstep(1.6,.4,abs(h+5.6))*steep*.6); em=0.; alb=mix(alb,vec3(.52,.44,.34),siteW(d,0)*.8);`
   },
   gar: {
     R: 7200, maxH: 760, fn: [gaV, gaL, gaD, gaB], cityLift: 34,
@@ -141,19 +154,19 @@ export const WORLDS = {
       float sl=S*(1.-smoothstep(.03,.1,slope))*smoothstep(.075,.03,m); alb=mix(alb,vec3(.80,.77,.72),sl); third=mix(third,.67,sl); steep=smoothstep(.20,.36,slope); float st=.5+.5*sin(h*.42+n*3.+f*1.4),s2=.5+.5*sin(h*.13+n*2.); vec3 rk=mix(vec3(.42,.145,.075),vec3(.62,.32,.18),st); rk=mix(rk,vec3(.66,.50,.36),s2*s2*.5); alb=mix(alb,rk,steep); float wt=smoothstep(4.,.5,h); alb=mix(alb,vec3(.33,.27,.16),wt*.7); alb=mix(alb,vec3(.14,.22,.07),smoothstep(5.,1.5,h)*smoothstep(.2,1.4,h)*.8); em=0.; alb=mix(alb,vec3(.42,.32,.22),siteW(d,0)*.5);`
   },
   bezdon: {
-    R: 8600, maxH: 420, fn: [beI, beA], islandCity: 1,
+    R: 8600, maxH: 420, fn: [beI, beA], islandCity: 1, crater,
     height(x, y, z) {
       x = x * 8.6; y = y * 8.6; z = z * 8.6; let f = beI(x, y, z); let r = beA(x, y, z); let q = fbm(x * 2.6, y * 2.6, z * 2.6, 4);
-      let h = -34 + smoothstep(0.62, 0.30, f + q * 0.16) * 30; let R1 = 0.17 + 0.15 * r; let a = smoothstep(R1 + 0.12, R1 - 0.10, f + q * 0.22); h = h + a * 30;
-      let fang = smoothstep(R1 + 0.0, R1 - 0.16, f + q * 0.2); let tilt = 0.55 + 0.9 * (fbm(x * 1.2 + r * 30, y * 1.2, z * 1.2, 2) + 0.35); let rg = mtn(x * 1.5 + 4, y * 1.5, z * 1.5, 3); h = h + fang * smoothstep(0.35, 0.62, r + q * 0.3) * (70 + 190 * r) * tilt * (0.45 + 0.75 * rg);
-      let ck = smoothstep(0.02, 0.10, a) * (1 - smoothstep(0.9, 1, a)); let cl = smoothstep(0.10, 0.26, fbm(x * 3.2 + 40, y * 3.2, z * 3.2, 4) + 0.12); h = h + ck * cl * 14; h = h + smoothstep(0.17, 0.24, fbm(x * 4 + 9, y * 4, z * 4, 4)) * 26 * smoothstep(0.60, 0.40, f);
+      let h = -46 + smoothstep(0.62, 0.30, f + q * 0.16) * 34; let R1 = 0.17 + 0.15 * r; let a = smoothstep(R1 + 0.12, R1 - 0.10, f + q * 0.22) * smoothstep(0.80, 0.90, r); h = h + a * 20;
+      let fang = smoothstep(R1 + 0.0, R1 - 0.16, f + q * 0.2); let tilt = 0.55 + 0.9 * (fbm(x * 1.2 + r * 30, y * 1.2, z * 1.2, 2) + 0.35); let rg = mtn(x * 1.5 + 4, y * 1.5, z * 1.5, 3); h = h + fang * smoothstep(0.84, 0.93, r + q * 0.3) * (40 + 90 * r) * tilt * (0.45 + 0.75 * rg);
+      let ck = smoothstep(0.02, 0.10, a) * (1 - smoothstep(0.9, 1, a)); let cl = smoothstep(0.10, 0.26, fbm(x * 3.2 + 40, y * 3.2, z * 3.2, 4) + 0.12); h = h + ck * cl * 14; h = h + smoothstep(0.17, 0.24, fbm(x * 4 + 9, y * 4, z * 4, 4)) * 9 * smoothstep(0.60, 0.40, f);
       return h + fbm(x * 15, y * 15, z * 15, 4) * 4.4 + fbm(x * 80, y * 80, z * 80, 2) * 0.5;
     },
     biome(x, y, z, h) { x *= 8.6; y *= 8.6; z *= 8.6; if (h < 0) return h > -14 ? 'reef' : 'sea'; if (h < 5) return 'beach'; return h > 60 ? 'fang' : 'downs'; },
     names: { sea: 'Открытое море', reef: 'Коралловая отмель', beach: 'Белый пляж', fang: 'Базальтовые клыки', downs: 'Ветреные склоны' }, map: { sea: [30, 80, 130], reef: [60, 170, 170], beach: [240, 225, 190], fang: [90, 130, 70], downs: [120, 170, 80] },
-    sea: { level: 0, deep: 0x04283f, shallow: 0x1fa3a6, foam: 0xf6fcff, rough: .07, amp: 9, crest: 5, chop: 1.1, fade: 60, wave(x, y, z, t) { let a = sin((x * 0.8 + z * 0.5 + y * 0.33) * 0.0165 + t * 0.42); let b = sin((x * -0.4 + z * 0.85 + y * 0.3) * 0.027 - t * 0.53 + a * 0.6); let c1 = sin((x * 0.3 - z * 0.6 + y * 0.74) * 0.063 + t * 0.9); let p = 1 - abs(a); let q = 1 - abs(b); return (p * p * 1.5 + q * q * 0.8 - 0.75) * 4.6 + c1 * 0.7 + sin((x + z * 0.7) * 0.13 + t * 1.6) * 0.25; } },
-    layers: ['grass', 'soil', 'sand', 'moss', 'basalt'],
-    surf: `x*=8.6;y*=8.6;z*=8.6; float n=fbm(x*3.,y*3.,z*3.,5.)+.5,f=fbm(x*20.,y*20.,z*20.,4.)+.5; alb=mix(vec3(.12,.22,.05),vec3(.24,.36,.09),n); alb=mix(alb,vec3(.34,.36,.12),smoothstep(.6,.8,fbm(x*6.,y*6.,z*6.,4.)+.5)*.5); steep=smoothstep(.26,.42,slope); alb=mix(alb,mix(vec3(.10,.105,.115),vec3(.21,.215,.225),f),steep); alb=mix(alb,vec3(.14,.22,.06),steep*smoothstep(.62,.8,n)*.6); float be=smoothstep(5.,2.6,h+(f-.5)*2.5); alb=mix(alb,vec3(.80,.74,.60),be*(1.-steep*.8)); third=be*.67*(1.-steep*.5); alb=mix(alb,vec3(.62,.60,.50),smoothstep(-1.,-6.,h)*(1.-steep)); float co=smoothstep(.62,.70,fbm(x*26.,y*26.,z*26.,4.)+.5)*smoothstep(-1.5,-3.,h)*smoothstep(-15.,-9.,h); alb=mix(alb,mix(vec3(.80,.22,.24),vec3(.85,.42,.55),f),co); alb=mix(alb,vec3(.10,.13,.12),smoothstep(2.4,.2,h)*steep*.7);`
+    sea: { level: 0, deep: 0x053a56, shallow: 0x2cc4be, foam: 0xf6fcff, rough: .07, amp: 9, crest: 5, chop: 1.1, fade: 60, wave(x, y, z, t) { let a = sin((x * 0.8 + z * 0.5 + y * 0.33) * 0.0165 + t * 0.42); let b = sin((x * -0.4 + z * 0.85 + y * 0.3) * 0.027 - t * 0.53 + a * 0.6); let c1 = sin((x * 0.3 - z * 0.6 + y * 0.74) * 0.063 + t * 0.9); let p = 1 - abs(a); let q = 1 - abs(b); return (p * p * 1.5 + q * q * 0.8 - 0.75) * 4.6 + c1 * 0.7 + sin((x + z * 0.7) * 0.13 + t * 1.6) * 0.25; } },
+    layers: ['grass', 'soil', 'sand', 'moss', 'strata'],
+    surf: `x*=8.6;y*=8.6;z*=8.6; float n=fbm(x*3.,y*3.,z*3.,5.)+.5,f=fbm(x*20.,y*20.,z*20.,4.)+.5; alb=mix(vec3(.105,.15,.05),vec3(.20,.24,.085),n); alb=mix(alb,vec3(.34,.36,.12),smoothstep(.6,.8,fbm(x*6.,y*6.,z*6.,4.)+.5)*.5); steep=smoothstep(.26,.42,slope); alb=mix(alb,mix(vec3(.10,.105,.115),vec3(.21,.215,.225),f),steep); alb=mix(alb,vec3(.14,.22,.06),steep*smoothstep(.62,.8,n)*.6); { float cw=siteW(d,0); alb=mix(alb,mix(vec3(.50,.41,.28),vec3(.70,.60,.44),f)*(.8+.4*n),steep*cw); float pt=smoothstep(.50,.66,fbm(x*40.,y*40.,z*40.,3.)*.7+f*.55+.1); alb=mix(alb,vec3(.40,.31,.19),pt*cw*(1.-steep)*.75); third=max(third,pt*cw*.34*(1.-steep)); } float be=smoothstep(5.,2.6,h+(f-.5)*2.5); alb=mix(alb,vec3(.80,.74,.60),be*(1.-steep*.8)); third=be*.67*(1.-steep*.5); alb=mix(alb,vec3(.62,.60,.50),smoothstep(-1.,-6.,h)*(1.-steep)); float co=smoothstep(.62,.70,fbm(x*26.,y*26.,z*26.,4.)+.5)*smoothstep(-1.5,-3.,h)*smoothstep(-15.,-9.,h); alb=mix(alb,mix(vec3(.80,.22,.24),vec3(.85,.42,.55),f),co); alb=mix(alb,vec3(.10,.13,.12),smoothstep(2.4,.2,h)*steep*.7);`
   },
   stuzhen: {
     R: 7800, maxH: 900, fn: [stM, stL, stK], cityLift: 46,
@@ -185,4 +198,5 @@ export const WORLDS = {
     surf: `x*=7.;y*=7.;z*=7.; float n=fbm(x*3.,y*3.,z*3.,5.)+.5,f=fbm(x*20.,y*20.,z*20.,4.)+.5; float C=miC(x,y,z); alb=mix(vec3(.075,.15,.05),vec3(.17,.27,.07),n); alb=mix(alb,vec3(.30,.20,.17),C*smoothstep(.45,.65,f)*.55); third=smoothstep(.62,.75,f)*.34; steep=smoothstep(.26,.44,slope); alb=mix(alb,mix(vec3(.17,.165,.15),vec3(.32,.31,.28),f),steep); alb=mix(alb,vec3(.10,.17,.05),steep*smoothstep(.5,.7,n)*.7); float be=smoothstep(1.6,.2,h); alb=mix(alb,vec3(.10,.11,.07),be); third=mix(third,.34,be); em=smoothstep(.03,.0,abs(fbm(x*7.,y*7.,z*7.,4.)))*smoothstep(.55,.75,n)*.35*(1.-steep);`
   }
 };
+for (const k in LAND) { WORLDS[k].land = LAND[k]; WORLDS[k].fn = [...WORLDS[k].fn, ...LAND[k].fn]; }
 export const biomeOf = (key, v, h) => { const w = WORLDS[key]; return w ? w.biome(v.x, v.y, v.z, h) : ''; };
