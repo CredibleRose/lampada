@@ -17,7 +17,7 @@ const STY = {
 export class City {
   constructor(planet) { this.p = planet; this.site = planet.sites[0]; this.chart = this.site.chart; this.style = planet.style; this.s = STY[this.style]; this.space = new Space(planet.city); this.space.ground = (x, z) => this.chart.ground(x, z); this.group = new THREE.Group(); this.group.visible = false; this.anim = []; this.emit = []; this.npc = []; this.lamps = []; this.ready = false; this.building = false; this.plan = new Plan(this.style, planet.R + 7, planet.d.land); this.yo = 0; this.walks = this.plan.walks(RNG(planet.R)); const L = planet.d.land, pads = this.plan.pads; this.space.ground = L ? (x, z, y) => Math.max(this.chart.ground(x, z), this.plan.ground(x, z, y), groundV(L, pads, x, z, y)) : (x, z, y) => Math.max(this.chart.ground(x, z), this.plan.ground(x, z, y)); this.pads = pads.map(([x, z, r, y]) => ({ x, z, ry: r, y })); this.R = planet.R; this.R0 = planet.R + this.site.h; }
   start() { if (this.building) return; this.building = true; addJob(this.build(), 2).then(() => { this.ready = true; }); }
-  mesh(g, o) { g.preBake(); this.lamps.push(...g.lamps); g.warp(this.R, this.R0); const m = g.mesh(mats.uber, o); this.group.add(m); return m; }
+  mesh(g, o) { g.lmin = .05; g.preBake(); this.lamps.push(...g.lamps); g.warp(this.R, this.R0); const m = g.mesh(mats.uber, o); this.group.add(m); return m; }
   place(m, x, y, z, ry = 0) { m.matrixAutoUpdate = true; this.chart.mat(x, y + this.yo, z, ry, _m); _m.decompose(m.position, m.quaternion, m.scale); this.group.add(m); return m; }
   moving(g, mat = mats.uber) { const m = g.mesh(mat); return m; }
   *build() { yield* buildTown(this); this.life(RNG(this.p.R + 9)); yield; }

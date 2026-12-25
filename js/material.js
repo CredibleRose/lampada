@@ -178,7 +178,7 @@ export function patch(mat, o = {}) {
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U, { tSign: { value: signTex } }, o.uniforms || {});
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-attribute vec4 mat; attribute vec4 glow; attribute vec4 tint; attribute vec2 muv; ${o.sway ? 'uniform float uTime;' : ''} ${VARS} ${o.vpars || ''}`)
+attribute vec4 mat; attribute vec4 glow; attribute vec4 tint; attribute vec2 muv; attribute float lvl; ${o.sway ? 'uniform float uTime;' : ''} ${VARS} ${o.vpars || ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vMat=mat; vTint=tint; vGlow=glow.rgb*glow.a*glow.a*12.; vUvM=muv; ${o.vertex || ''}
 ${o.sway ? `{ vec4 ip=vec4(transformed,1.);
@@ -191,7 +191,13 @@ ${o.sway ? `{ vec4 ip=vec4(transformed,1.);
 #ifdef USE_INSTANCING
  wp4=instanceMatrix*wp4;
 #endif
- vWP=(modelMatrix*wp4).xyz; }`);
+ vWP=(modelMatrix*wp4).xyz; }`)
+      .replace('#include <logdepthbuf_vertex>', `#include <logdepthbuf_vertex>
+#ifdef USE_LOGARITHMIC_DEPTH_BUFFER
+ vFragDepth*=1.-lvl*1.5e-4;
+#else
+ gl_Position.z*=1.+lvl*1.5e-4;
+#endif`); // совпавшие поверхности: верхний слой чуть ближе к камере
     let f = sh.fragmentShader;
     f = f.replace('#include <common>', `#include <common>\n${o.dyn || o.sway ? '' : POMG}\n${VARS}\nconst float LS[${sizeArr.length}]=float[](${sizeArr.join(',')}); const int NT[${LAYERS.length}]=int[](${LAYERS.map(k => ['cobble', 'asphalt', 'concrete', 'plaster', 'rock', 'soil', 'paving', 'ashlar', 'cracked', 'moss', 'snow', 'forest', 'grass', 'sand', 'marble', 'terra', 'oldwall', 'oldbrick', 'oldboard', 'parq'].includes(k) ? 1 : 0).join(',')});\nconst float PD[${LAYERS.length}]=float[](${LAYERS.map(k => (PDEP[k] || 0).toFixed(4)).join(',')}); const int KN[${LAYERS.length}]=int[](${LAYERS.map(k => KIND[k] || 0).join(',')}); const int UN[${LAYERS.length}]=int[](${LAYERS.map(k => UNDER[k] ? LAYERS.indexOf(UNDER[k]) : -1).join(',')});\n${FRAG_LIB}\n#define CITY_IN\n${GLSL_CITY}\n${FACADE}\n${o.dyn || o.sway ? '' : WEAR}\n${o.fpars || ''}`);
     f = f.replace('#include <color_fragment>', /* glsl */`
@@ -224,6 +230,8 @@ ${o.sway ? `{ vec4 ip=vec4(transformed,1.);
       if(vMat.z>0.&&ly<${LAYERS.length}){ mEm+=tnt*eK*(${o.dyn ? '1.' : '.75+.5*diffuseColor.g/max(tnt.g,.05)'}); }
       ${o.color || ''}`);
     f = f.replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mRo;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=mMe;');
+    f = f.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+      if(!(dot(normal,normal)>.25)) normal=normalize(vViewPosition);`); // битая нормаль смотрит на камеру, а не чернеет
     f = f.replace('#include <normal_fragment_maps>', /* glsl */`
       if(ly>=160&&ly<170){ vec3 T,B; tangents(normal,-vViewPosition,vUvM,T,B); vec3 v=normalize(-vViewPosition); vec2 fw=fwidth(vUvM); facade(ly-160,vUvM,vec3(dot(v,T),dot(v,B),dot(v,normal)),vMat.w,tnt,diffuseColor.rgb,roughnessFactor,metalnessFactor,mEm,mN,mAo,fw); }
       { vec3 gN0=normalize((vec4(normal,0.)*viewMatrix).xyz); cityAt(vWP,gN0); ${o.dyn || o.sway ? '' : PLACE} cyL.rgb=max(cyL.rgb-vGlow,0.); }
@@ -241,7 +249,7 @@ ${o.sway ? `{ vec4 ip=vec4(transformed,1.);
         radiance=radiance*mix(.05,1.,sky)*mix(.5,1.,mAo)${o.spec ? '*' + o.spec : ''}+(vGlow+uAmb*(1.-sky))*room*.45;
         if(ssrK>.01){ vec4 s=ssr(vWP,normalize(Rw),ign(gl_FragCoord.xy)); radiance=mix(radiance,s.rgb,s.a*ssrK); } }`);
     f = f.replace('#include <opaque_fragment>', `${o.end || ''}
-      if(!(outgoingLight.r+outgoingLight.g+outgoingLight.b<1e6)) outgoingLight=vec3(0.);
+      if(!(outgoingLight.r+outgoingLight.g+outgoingLight.b<1e6)) outgoingLight=tnt*(uAmb+vec3(.12));
       #include <opaque_fragment>`);
     sh.fragmentShader = f;
   };
@@ -255,7 +263,7 @@ export function initMaterials() {
   mats.uber2 = patch(std({ side: THREE.DoubleSide }), { key: '2' });
   mats.dyn = patch(std(), { dyn: 1, fpars: 'uniform vec3 uSunC;', uniforms: { uSunC: U.uSunCol }, end: `{ float rim=pow(clamp(1.-dot(normal,geometryViewDir),0.,1.),3.); outgoingLight+=diffuseColor.rgb*(uAmb*.6+uSunC*.012*uSky)+rim*(diffuseColor.rgb*.6+.06)*(uAmb*1.2+vec3(.10,.13,.18)*uSky*.6+vGlow); }` });
   // одежда поверх людей: в помещении добираем тот же заполняющий свет, что и у тела, иначе полы темнее рукавов
-  mats.wear = patch(std(), { dyn: 1, fpars: 'uniform vec3 uSunC;', uniforms: { uSunC: U.uSunCol }, end: `{ float rim=pow(clamp(1.-dot(normal,geometryViewDir),0.,1.),3.); outgoingLight+=diffuseColor.rgb*(uAmb*.6+uSunC*.012*uSky+(1.-uSky)*(uAmb*4.2+vec3(.055)))+rim*(diffuseColor.rgb*.6+.06)*(uAmb*1.2+vec3(.10,.13,.18)*uSky*.6+vGlow); }` });
+  mats.wear = patch(std(), { dyn: 1, key: 'w', fpars: 'uniform vec3 uSunC;', uniforms: { uSunC: U.uSunCol }, end: `{ float rim=pow(clamp(1.-dot(normal,geometryViewDir),0.,1.),3.); outgoingLight+=diffuseColor.rgb*(uAmb*.6+uSunC*.012*uSky+(1.-uSky)*(uAmb*4.2+vec3(.055)))+rim*(diffuseColor.rgb*.6+.06)*(uAmb*1.2+vec3(.10,.13,.18)*uSky*.6+vGlow); }` });
   mats.cut = patch(std({ side: THREE.DoubleSide }), { cut: 1, key: 'c', normal: 'if(ly==183) normal=normalize(mix(normal,normalize((viewMatrix*vec4(uUp,0.)).xyz),.85));' });
   mats.veg = patch(std({ side: THREE.DoubleSide }), { sway: 1, key: 'v' });
   mats.glass = new THREE.ShaderMaterial({
