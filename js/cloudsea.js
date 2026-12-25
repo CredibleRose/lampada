@@ -48,9 +48,9 @@ function bake(renderer) {
   const S = Q.key === 'low' ? 512 : 1024, rt = new THREE.WebGLRenderTarget(S, S, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false });
   const m = fsMat(/* glsl */`
     vec2 hh(vec2 p){ vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); q+=dot(q,q.yzx+33.33); return fract((q.xx+q.yz)*q.zy); }
-    float vn(vec2 p,float per){ vec2 i=floor(p),f=fract(p); f=f*f*f*(f*(f*6.-15.)+10.); float a=hh(mod(i,per)).x,b=hh(mod(i+vec2(1.,0.),per)).x,c=hh(mod(i+vec2(0.,1.),per)).x,d=hh(mod(i+1.,per)).x; return mix(mix(a,b,f.x),mix(c,d,f.x),f.y); }
+    float vn(vec2 p,float per){ vec2 i=floor(p),f=fract(p); f=f*f*f*(f*(f*6.-15.)+10.); float a=hh(floor(mod(i+.5,per))).x,b=hh(floor(mod(i+vec2(1.,0.)+.5,per))).x,c=hh(floor(mod(i+vec2(0.,1.)+.5,per))).x,d=hh(floor(mod(i+1.+.5,per))).x; return mix(mix(a,b,f.x),mix(c,d,f.x),f.y); }
     // клубы: полусферы разного размера, большие несут на себе малые
-    float puff(vec2 p,float per){ vec2 i=floor(p),f=fract(p); float m=0.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y),o=hh(mod(i+g,per)+17.); float r=.62+.42*hh(mod(i+g,per)+71.).x; vec2 q=g+.5+(o-.5)*.72-f; float d=dot(q,q)/(r*r); m=max(m,(1.-d)*r); } return max(m,0.); }
+    float puff(vec2 p,float per){ vec2 i=floor(p),f=fract(p); float m=0.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y),o=hh(floor(mod(i+g+.5,per))+17.); float r=.62+.42*hh(floor(mod(i+g+.5,per))+71.).x; vec2 q=g+.5+(o-.5)*.72-f; float d=dot(q,q)/(r*r); m=max(m,(1.-d)*r); } return max(m,0.); }
     void main(){ vec2 p=vUv; float b=.0,a=.5,k=4.; for(int i=0;i<5;i++){ b+=a*vn(p*k,k); k*=2.; a*=.5; } vec2 w=vec2(b,vn(p*8.+3.,8.))-.5;
       float h=.62*sqrt(puff(p*5.+w*.8,5.))+.25*sqrt(puff(p*12.+w*1.1,12.))+.10*sqrt(puff(p*27.+w*1.3,27.))+.03*puff(p*61.+w*1.6,61.); h=h*.92+b*.08; o=vec4(h,b,0.,1.); }`);
   fsPass(renderer, m, rt); renderer.setRenderTarget(null); m.dispose(); return rt.texture;
